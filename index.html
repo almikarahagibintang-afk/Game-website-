@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Space Survivor - Shield & Pet</title>
+<style>
+body{margin:0;background:black;color:white;font-family:sans-serif;text-align:center;}
+#menu{margin-top:40px;}
+canvas{background:black;display:none;margin:auto;}
+#controls{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);display:flex;gap:50px;display:none;}
+#controls button{width:70px;height:70px;font-size:26px;}
+#bag{display:none;background:#111;padding:10px;border:2px solid white;margin-top:10px;max-height:200px;overflow:auto;}
+#gameover{display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#111;padding:20px;border:3px solid white;}
+#ui{position:fixed;top:10px;left:10px;text-align:left;}
+button{pointer-events:auto;}
+</style>
+</head>
+<body>
+
+<div id="menu">
+<h1>🚀 Space Survivor Ultimate Beta</h1>
+<p>by Mika</p>
+<p id="coinText">Coin: 100</p>
+<p id="diamondText">Diamond: 0</p>
+<p id="shieldText">🛡 Shield: 10</p>
+<button onclick="startGame()">▶ Play</button>
+<button onclick="gacha()">🎰 Gacha (50 Coin)</button>
+<button onclick="toggleBag()">🎒 Tas Ransel</button>
+<button onclick="saveProgress()">💾 Save</button>
+</div>
+
+<canvas id="game" width="400" height="600"></canvas>
+
+<div id="controls">
+<button onclick="left()">⬅</button>
+<button onclick="right()">➡</button>
+</div>
+
+<div id="bag"></div>
+
+<div id="gameover">
+<h2>💀 GAME OVER</h2>
+<button onclick="playAgain()">🔁 Play Again</button>
+<button onclick="backLobby()">🏠 Lobby</button>
+<p>by Mika</p>
+</div>
+
+<div id="ui">
+<p id="lifeText">❤️ Life: 3</p>
+<p id="scoreText">Score: 0</p>
+<p id="petText">Pet: None</p>
+<p id="shieldUI">🛡 Shield: 10</p>
+</div>
+
+<script>
+let saveName="default_save", coin=100, diamonds=0, pets=[], activePets=[]
+let canvas=document.getElementById("game"), ctx=canvas.getContext("2d")
+let player, enemies=[], coinsDrop=[], diamondsDrop=[], score=0, life=3, shieldCount=10
+let gameRunning = false
+const petList=["Cat","Wolf","Dragon","Phoenix","Tiger","Shark","Eagle","Shadow Fox","Thunder Lion","Mythic Dragon"]
+
+// ===== SAVE SYSTEM =====
+function loadSave(){
+  let data=JSON.parse(localStorage.getItem(saveName))
+  if(data){coin=data.coin; diamonds=data.diamond; pets=data.pets;}
+  else{coin=100; diamonds=0; pets=[];}
+  updateUI()
+}
+function saveProgress(){localStorage.setItem(saveName,JSON.stringify({coin,diamond:diamonds,pets})); alert("Progress tersimpan!")}
+
+// ===== PET & BAG =====
+function toggleBag(){
+  let bag=document.getElementById("bag"); bag.style.display=bag.style.display=="none"?"block":"none"; bag.innerHTML=""
+  pets.forEach((p,i)=>{
+    let btn=document.createElement("button")
+    btn.innerText="Use "+p
+    btn.onclick=function(){
+      if(!activePets.includes(p)){
+        if(activePets.length<3){ activePets.push(p); document.getElementById("petText").innerText="Pet: "+activePets.join(", ") }
+        else alert("Maks 3 pet") }
+      else{ activePets.splice(activePets.indexOf(p),1); document.getElementById("petText").innerText="Pet: "+activePets.join(", ") } 
+    }
+    bag.appendChild(btn)
+  })
+}
+
+// ===== GACHA =====
+function gacha(){if(coin<50){alert("Coin kurang");return} coin-=50; let pet=petList[Math.floor(Math.random()*petList.length)]; pets.push(pet); alert("Dapat pet: "+pet+"\nChance: Normal 60%, Laser 25%, OP 10%, Legendary 5%"); updateUI(); saveProgress()}
+
+// ===== UI =====
+function updateUI(){
+  document.getElementById("coinText").innerText="Coin: "+coin
+  document.getElementById("diamondText").innerText="Diamond: "+diamonds
+  document.getElementById("petText").innerText="Pet: "+(activePets.length>0 ? activePets.join(","):"None")
+  document.getElementById("shieldUI").innerText="🛡 Shield: "+shieldCount
+  document.getElementById("lifeText").innerText="❤️ Life: "+life
+  document.getElementById("scoreText").innerText="Score: "+score
+}
+
+// ===== GAME START =====
+function startGame(){
+  document.getElementById("menu").style.display="none"
+  document.getElementById("controls").style.display="flex"
+  canvas.style.display="block"
+  player={x:180,y:520,size:25,speed:15}
+  score=0; life=3; enemies=[]; coinsDrop=[]; diamondsDrop=[]; activePets=[]
+  shieldCount=10
+  gameRunning = true
+  update()
+}
+
+function playAgain(){ document.getElementById("gameover").style.display="none"; startGame() }
+function backLobby(){ gameRunning=false; document.getElementById("gameover").style.display="none"; canvas.style.display="none"; document.getElementById("controls").style.display="none"; document.getElementById("menu").style.display="block"; saveProgress() }
+
+// ===== CONTROLS =====
+function left(){player.x=Math.max(0, player.x-player.speed)}
+function right(){player.x=Math.min(canvas.width-player.size, player.x+player.speed)}
+
+// ===== SPAWN =====
+function spawnEnemy(){ if(!gameRunning) return; enemies.push({x:Math.random()*(canvas.width-25), y:-20, size:25, speed:3}) }
+function spawnCoin(){ if(!gameRunning) return; coinsDrop.push({x:Math.random()*(canvas.width-15),y:-15,size:15}) }
+function spawnDiamond(){ if(!gameRunning) return; diamondsDrop.push({x:Math.random()*(canvas.width-15),y:-15,size:15}) }
+
+// ===== GAME LOOP =====
+function update(){
+  if(!gameRunning) return;
+  ctx.clearRect(0,0,canvas.width,canvas.height)
+  ctx.fillStyle="lime"; ctx.fillRect(player.x,player.y,player.size,player.size)
+
+  // enemies
+  ctx.fillStyle="red"
+  enemies.forEach((e,i)=>{
+    e.y+=e.speed; ctx.fillRect(e.x,e.y,e.size,e.size)
+    if(e.y>canvas.height){e.y=-20; e.x=Math.random()*(canvas.width-25); score+=1}
+    if(player.x<e.x+e.size&&player.x+player.size>e.x&&player.y<e.y+e.size&&player.y+player.size>e.y){
+      if(shieldCount>0){shieldCount--; e.y=-20} 
+      else{life--; if(life<=0){gameRunning=false; document.getElementById("gameover").style.display="block"; canvas.style.display="none"; document.getElementById("controls").style.display="none"}} 
+    }
+  })
+
+  // coins
+  ctx.fillStyle="yellow"; coinsDrop.forEach(c=>{c.y+=2; ctx.fillRect(c.x,c.y,c.size,c.size); if(c.y>canvas.height)c.y=-20; if(player.x<c.x+c.size&&player.x+player.size>c.x&&player.y<c.y+c.size&&player.y+player.size>c.y){coin+=1;c.y=-20}})
+
+  // diamonds
+  ctx.fillStyle="cyan"; diamondsDrop.forEach(d=>{d.y+=1.5; ctx.fillRect(d.x,d.y,d.size,d.size); if(d.y>canvas.height)d.y=-20; if(player.x<d.x+d.size&&player.x+player.size>d.x&&player.y<d.y+d.size&&player.y+player.size>d.y){diamonds+=1;d.y=-20}})
+
+  // ==== PET ACTIVE ====
+  activePets.forEach((pet,i)=>{
+    let petX = player.x + i*30;
+    let petY = player.y - 20;
+    ctx.fillStyle="magenta";
+    ctx.fillRect(petX, petY, 20, 20);
+    enemies.forEach((e,j)=>{
+      if(petX<e.x+e.size && petX+20>e.x && petY<e.y+e.size && petY+20>e.y){
+        enemies.splice(j,1); score+=5;
+      }
+    })
+  })
+
+  // UI & credit
+  ctx.fillStyle="white"; ctx.font="16px Arial"; ctx.fillText("by Mika",10,canvas.height-10)
+  updateUI()
+  requestAnimationFrame(update)
+}
+
+setInterval(spawnEnemy,1500)
+setInterval(spawnCoin,2000)
+setInterval(spawnDiamond,5000)
+
+// ===== LOAD SAVE AUTOMATIC =====
+loadSave()
+</script>
+</body>
+  </html>
